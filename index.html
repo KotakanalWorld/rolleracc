@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RolerAcc</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root {
+    --bg-0: #05060f; --bg-1: #0c0f22; --line: #2c3468;
+    --accent: #6b7fe3; --accent-dim: #3d4590;
+    --text: #b9c2f5; --text-dim: #6772a8;
+    --common: #7d8bb0; --rare: #6b7fe3; --epic: #a86bf0; --legendary: #f0c86b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh;
+    background: radial-gradient(ellipse 1200px 600px at 50% -10%, #141a3d 0%, transparent 60%),
+                linear-gradient(180deg, var(--bg-0) 0%, var(--bg-1) 100%);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; color: var(--text);
+  }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 20px 32px; border-bottom: 1px solid var(--line); }
+  .logo { font-size: 20px; font-weight: 700; }
+  .logo span { color: var(--accent); }
+  .header-right { display: flex; align-items: center; gap: 16px; }
+  .balance { font-size: 18px; font-weight: 600; }
+  .btn { border: 1px solid var(--accent-dim); background: var(--accent-dim); color: #dfe4ff; padding: 10px 22px; border-radius: 8px; font-size: 15px; font-weight: 600; cursor: pointer; }
+  .btn:hover { filter: brightness(1.2); }
+  .btn-circle { width: 44px; height: 44px; border-radius: 50%; border: 1px solid var(--accent-dim); background: var(--accent-dim); color: #dfe4ff; font-size: 22px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  main { max-width: 880px; margin: 0 auto; padding: 48px 32px; }
+  .rarity-tabs { display: flex; gap: 8px; margin-bottom: 32px; flex-wrap: wrap; }
+  .rarity-tab { padding: 6px 16px; border-radius: 20px; font-size: 13px; font-weight: 600; border: 1px solid var(--line); color: var(--text-dim); }
+  .rarity-tab.common { border-color: var(--common); color: var(--common); }
+  .rarity-tab.rare { border-color: var(--rare); color: var(--rare); }
+  .rarity-tab.epic { border-color: var(--epic); color: var(--epic); }
+  .rarity-tab.legendary { border-color: var(--legendary); color: var(--legendary); }
+  .card { display: flex; align-items: center; gap: 28px; margin-bottom: 28px; }
+  .avatar { width: 96px; height: 96px; border-radius: 50%; background: linear-gradient(160deg, #4a5180, #2a3060); border: 2px solid var(--accent-dim); flex-shrink: 0; }
+  .identity .nickname { font-size: 26px; font-weight: 700; color: #d6dcff; }
+  .identity .username { font-size: 18px; color: var(--text-dim); }
+  .details { margin-bottom: 32px; border-left: 2px solid var(--line); padding: 4px 0 4px 20px; min-height: 60px; }
+  .details .row { font-size: 17px; margin-bottom: 6px; }
+  .details .label { color: var(--text-dim); }
+  .controls { display: flex; gap: 16px; align-items: stretch; flex-wrap: wrap; }
+  .spin-btn { background: var(--accent); border: none; color: #0a0d1f; font-size: 24px; font-weight: 800; padding: 18px 48px; border-radius: 12px; cursor: pointer; }
+  .spin-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .bet-input { background: transparent; border: 1px solid var(--line); border-radius: 12px; padding: 0 22px; color: var(--text); font-size: 16px; width: 200px; }
+  .bet-input:focus { outline: none; border-color: var(--accent); }
+  .result { margin-top: 18px; font-size: 14px; color: var(--text-dim); min-height: 20px; }
+  .link-box { margin-top: 40px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; font-size: 14px; }
+  .link-code { font-size: 22px; font-weight: 800; color: var(--legendary); letter-spacing: 3px; }
+  footer { text-align: center; padding: 24px; font-size: 12px; color: var(--text-dim); border-top: 1px solid var(--line); }
+
+  .overlay { display: none; position: fixed; inset: 0; background: rgba(3,4,12,0.72); backdrop-filter: blur(3px); align-items: center; justify-content: center; z-index: 50; }
+  .overlay.open { display: flex; }
+  .modal { background: var(--bg-1); border: 1px solid var(--line); border-radius: 16px; width: 380px; max-width: 90vw; padding: 28px; position: relative; }
+  .modal-close { position: absolute; top: 16px; right: 18px; background: none; border: none; color: var(--text-dim); font-size: 20px; cursor: pointer; }
+  .modal h2 { margin: 0 0 6px; font-size: 20px; color: #d6dcff; }
+  .modal .sub { margin: 0 0 20px; font-size: 13px; color: var(--text-dim); }
+  .tabs-switch { display: flex; gap: 6px; margin-bottom: 20px; background: rgba(255,255,255,0.03); border-radius: 10px; padding: 4px; }
+  .tabs-switch button { flex: 1; background: none; border: none; padding: 8px 0; border-radius: 8px; color: var(--text-dim); font-size: 14px; font-weight: 600; cursor: pointer; }
+  .tabs-switch button.active { background: var(--accent-dim); color: #dfe4ff; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 12px; color: var(--text-dim); margin-bottom: 6px; }
+  .field input { width: 100%; background: rgba(255,255,255,0.03); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; color: var(--text); font-size: 14px; }
+  .field input:focus { outline: none; border-color: var(--accent); }
+  .fee-note { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-dim); background: rgba(255,255,255,0.03); border-radius: 8px; padding: 10px 12px; margin-bottom: 18px; }
+  .fee-note b { color: var(--legendary); }
+  .modal-submit { width: 100%; background: var(--accent); border: none; color: #0a0d1f; font-size: 15px; font-weight: 700; padding: 12px; border-radius: 10px; cursor: pointer; }
+  .modal-msg { margin-top: 14px; font-size: 13px; text-align: center; min-height: 16px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Roler<span>Acc</span></div>
+  <div class="header-right">
+    <div class="balance" id="balanceDisplay">— coins</div>
+    <button class="btn" id="loginBtn">Login</button>
+    <button class="btn" id="logoutBtn" style="display:none">Logout</button>
+    <button class="btn-circle" id="plusBtn" title="List an account">+</button>
+  </div>
+</header>
+
+<div class="overlay" id="authOverlay">
+  <div class="modal">
+    <button class="modal-close" data-close="authOverlay">×</button>
+    <h2 id="authTitle">Login</h2>
+    <p class="sub">Email is only used for login, any working address works</p>
+    <div class="tabs-switch">
+      <button class="active" data-authmode="login">Log in</button>
+      <button data-authmode="register">Register</button>
+    </div>
+    <div class="field"><label>Email</label><input type="email" id="authEmail" placeholder="you@example.com"></div>
+    <div class="field" id="authNicknameField" style="display:none">
+      <label>Nickname</label><input type="text" id="authNickname" placeholder="e.g. KotakanWorld">
+    </div>
+    <div class="field"><label>Password</label><input type="password" id="authPassword" placeholder="min 6 characters"></div>
+    <button class="modal-submit" id="authSubmit">Log in</button>
+    <div class="modal-msg" id="authMsg"></div>
+  </div>
+</div>
+
+<div class="overlay" id="listOverlay">
+  <div class="modal">
+    <button class="modal-close" data-close="listOverlay">×</button>
+    <h2>List an account</h2>
+    <p class="sub">After submission, the account goes to manual moderation</p>
+    <div class="field"><label>Roblox login</label><input type="text" id="listLogin"></div>
+    <div class="field"><label>Roblox password</label><input type="password" id="listPassword"></div>
+    <div class="fee-note">Listing fee <b>50 coins</b></div>
+    <button class="modal-submit" id="listSubmit">Submit for moderation</button>
+    <div class="modal-msg" id="listMsg"></div>
+  </div>
+</div>
+
+<main>
+  <div class="rarity-tabs">
+    <div class="rarity-tab common">common</div>
+    <div class="rarity-tab rare">rare</div>
+    <div class="rarity-tab epic">epic</div>
+    <div class="rarity-tab legendary">legendary</div>
+  </div>
+
+  <div class="card">
+    <div class="avatar"></div>
+    <div class="identity">
+      <div class="nickname" id="lastWinLogin">???</div>
+      <div class="username" id="lastWinRarity">Spin to find out</div>
+    </div>
+  </div>
+
+  <div class="details" id="detailsBox"></div>
+
+  <div class="controls">
+    <button class="spin-btn" id="spinBtn">Spin</button>
+    <input class="bet-input" id="betInput" type="number" min="20" max="10000" placeholder="money (20-10000)">
+  </div>
+  <div class="result" id="result"></div>
+
+  <div class="link-box" id="linkBox" style="display:none">
+    Linking Telegram lets the bot know whose balance to credit.<br>
+    Click the button, get a code, and send it to the bot.
+    <div style="margin-top:10px">
+      <button class="btn" id="genLinkBtn">Get link code</button>
+      <span class="link-code" id="linkCodeDisplay"></span>
+    </div>
+  </div>
+</main>
+
+<footer>RolerAcc</footer>
+
+<script>
+  // ==========================================================
+  // !!! ЗАМЕНИ на свои значения из Supabase → Project Settings → API
+  // ==========================================================
+  const SUPABASE_URL = 'https://ТВОЙ_ПРОЕКТ.supabase.co';
+  const SUPABASE_ANON_KEY = 'ТВОЙ_ANON_KEY';
+
+  const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+  const loginBtn = document.getElementById('loginBtn');
+  const logoutBtn = document.getElementById('logoutBtn');
+  const balanceDisplay = document.getElementById('balanceDisplay');
+  const linkBox = document.getElementById('linkBox');
+  const plusBtn = document.getElementById('plusBtn');
+
+  let currentUser = null;
+
+  // ---------- Сессия ----------
+  async function refreshSession() {
+    const { data: { session } } = await sb.auth.getSession();
+    currentUser = session?.user || null;
+
+    if (currentUser) {
+      loginBtn.style.display = 'none';
+      logoutBtn.style.display = 'inline-block';
+      linkBox.style.display = 'block';
+      await refreshBalance();
+    } else {
+      loginBtn.style.display = 'inline-block';
+      logoutBtn.style.display = 'none';
+      linkBox.style.display = 'none';
+      balanceDisplay.textContent = '— coins';
+    }
+  }
+
+  async function refreshBalance() {
+    const { data, error } = await sb.from('profiles').select('balance').eq('id', currentUser.id).single();
+    if (!error && data) balanceDisplay.textContent = `${data.balance} coins`;
+  }
+
+  logoutBtn.addEventListener('click', async () => {
+    await sb.auth.signOut();
+    await refreshSession();
+  });
+
+  // ---------- Модалки: открытие/закрытие ----------
+  function openOverlay(id) { document.getElementById(id).classList.add('open'); }
+  function closeOverlay(id) { document.getElementById(id).classList.remove('open'); }
+  document.querySelectorAll('[data-close]').forEach(btn => btn.addEventListener('click', () => closeOverlay(btn.dataset.close)));
+  document.querySelectorAll('.overlay').forEach(ov => ov.addEventListener('click', e => { if (e.target === ov) ov.classList.remove('open'); }));
+
+  loginBtn.addEventListener('click', () => openOverlay('authOverlay'));
+  plusBtn.addEventListener('click', () => {
+    if (!currentUser) { openOverlay('authOverlay'); return; }
+    document.getElementById('listMsg').textContent = '';
+    openOverlay('listOverlay');
+  });
+
+  // ---------- Auth: переключение вход/регистрация ----------
+  const authTitle = document.getElementById('authTitle');
+  const authSubmit = document.getElementById('authSubmit');
+  const authNicknameField = document.getElementById('authNicknameField');
+  const authMsg = document.getElementById('authMsg');
+  let authMode = 'login';
+
+  document.querySelectorAll('[data-authmode]').forEach(tab => {
+    tab.addEventListener('click', () => {
+      document.querySelectorAll('[data-authmode]').forEach(t => t.classList.remove('active'));
+      tab.classList.add('active');
+      authMode = tab.dataset.authmode;
+      const isRegister = authMode === 'register';
+      authTitle.textContent = isRegister ? 'Register' : 'Login';
+      authSubmit.textContent = isRegister ? 'Sign up' : 'Log in';
+      authNicknameField.style.display = isRegister ? 'block' : 'none';
+      authMsg.textContent = '';
+    });
+  });
+
+  authSubmit.addEventListener('click', async () => {
+    const email = document.getElementById('authEmail').value.trim();
+    const password = document.getElementById('authPassword').value;
+    const nickname = document.getElementById('authNickname').value.trim();
+
+    authMsg.style.color = 'var(--text-dim)';
+    authMsg.textContent = 'One sec...';
+
+    let result;
+    if (authMode === 'register') {
+      result = await sb.auth.signUp({ email, password, options: { data: { nickname } } });
+    } else {
+      result = await sb.auth.signInWithPassword({ email, password });
+    }
+
+    if (result.error) {
+      authMsg.style.color = '#e36b6b';
+      authMsg.textContent = result.error.message;
+      return;
+    }
+
+    authMsg.style.color = 'var(--rare)';
+    authMsg.textContent = authMode === 'register'
+      ? 'Done! If email confirmation is enabled, check your inbox.'
+      : 'Logged in';
+
+    await refreshSession();
+    setTimeout(() => closeOverlay('authOverlay'), 900);
+  });
+
+  // ---------- Spin ----------
+  const spinBtn = document.getElementById('spinBtn');
+  const betInput = document.getElementById('betInput');
+  const result = document.getElementById('result');
+  const lastWinLogin = document.getElementById('lastWinLogin');
+  const lastWinRarity = document.getElementById('lastWinRarity');
+
+  spinBtn.addEventListener('click', async () => {
+    if (!currentUser) { openOverlay('authOverlay'); return; }
+
+    const bet = parseInt(betInput.value, 10);
+    if (!bet || bet < 20 || bet > 10000) {
+      result.textContent = 'Enter a bet between 20 and 10000';
+      return;
+    }
+
+    spinBtn.disabled = true;
+    result.textContent = 'Spinning...';
+
+    const { data, error } = await sb.rpc('spin', { bet_amount: bet });
+
+    spinBtn.disabled = false;
+
+    if (error) {
+      result.textContent = 'Error: ' + error.message;
+      return;
+    }
+
+    lastWinLogin.textContent = data.account.login;
+    lastWinRarity.textContent = data.rarity;
+    result.textContent = `You won ${data.rarity}! New balance: ${data.newBalance}`;
+    balanceDisplay.textContent = `${data.newBalance} coins`;
+  });
+
+  // ---------- Листинг аккаунта ----------
+  document.getElementById('listSubmit').addEventListener('click', async () => {
+    const login = document.getElementById('listLogin').value.trim();
+    const password = document.getElementById('listPassword').value;
+    const msg = document.getElementById('listMsg');
+
+    if (!login || !password) {
+      msg.style.color = '#e36b6b';
+      msg.textContent = 'Fill in login and password';
+      return;
+    }
+
+    const { data, error } = await sb.rpc('list_account', { p_login: login, p_password: password });
+
+    if (error) {
+      msg.style.color = '#e36b6b';
+      msg.textContent = error.message;
+      return;
+    }
+
+    msg.style.color = 'var(--legendary)';
+    msg.textContent = 'Submitted for moderation!';
+    balanceDisplay.textContent = `${data.newBalance} coins`;
+    setTimeout(() => closeOverlay('listOverlay'), 1200);
+  });
+
+  // ---------- Привязка Telegram ----------
+  document.getElementById('genLinkBtn').addEventListener('click', async () => {
+    const { data, error } = await sb.rpc('generate_link_code');
+    const display = document.getElementById('linkCodeDisplay');
+    if (error) { display.textContent = 'Error: ' + error.message; return; }
+    display.textContent = data;
+  });
+
+  refreshSession();
+</script>
+
+</body>
+</html>
