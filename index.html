@@ -68,6 +68,24 @@
   .fee-note b { color: var(--legendary); }
   .modal-submit { width: 100%; background: var(--accent); border: none; color: #0a0d1f; font-size: 15px; font-weight: 700; padding: 12px; border-radius: 10px; cursor: pointer; }
   .modal-msg { margin-top: 14px; font-size: 13px; text-align: center; min-height: 16px; }
+  .field select, .field textarea {
+    width: 100%; background: rgba(255,255,255,0.03); border: 1px solid var(--line);
+    border-radius: 8px; padding: 10px 12px; color: var(--text); font-size: 14px; font-family: inherit;
+  }
+  .field select:focus, .field textarea:focus { outline: none; border-color: var(--accent); }
+  .field textarea { resize: vertical; min-height: 60px; }
+
+  .admin-modal { width: 640px; max-width: 92vw; max-height: 80vh; overflow-y: auto; }
+  .queue-item { border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+  .queue-item .qrow { font-size: 13px; margin-bottom: 6px; }
+  .queue-item .qrow .label { color: var(--text-dim); }
+  .queue-item .qactions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+  .queue-item select { background: rgba(255,255,255,0.03); border: 1px solid var(--line); border-radius: 6px; color: var(--text); padding: 6px 8px; font-size: 13px; }
+  .queue-item button { border: none; border-radius: 6px; padding: 7px 14px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .btn-approve { background: var(--rare); color: #0a0d1f; }
+  .btn-reject { background: #7a3535; color: #ffd8d8; }
+  .btn-reveal { background: var(--accent-dim); color: #dfe4ff; }
+  .revealed-pass { font-family: monospace; color: var(--legendary); word-break: break-all; }
 </style>
 </head>
 <body>
@@ -76,11 +94,21 @@
   <div class="logo">Roler<span>Acc</span></div>
   <div class="header-right">
     <div class="balance" id="balanceDisplay">— coins</div>
+    <button class="btn" id="adminBtn" style="display:none">Admin</button>
     <button class="btn" id="loginBtn">Login</button>
     <button class="btn" id="logoutBtn" style="display:none">Logout</button>
     <button class="btn-circle" id="plusBtn" title="List an account">+</button>
   </div>
 </header>
+
+<div class="overlay" id="adminOverlay">
+  <div class="modal admin-modal">
+    <button class="modal-close" data-close="adminOverlay">×</button>
+    <h2>Moderation queue</h2>
+    <p class="sub">Accounts waiting for review</p>
+    <div id="adminQueueList">Loading…</div>
+  </div>
+</div>
 
 <div class="overlay" id="authOverlay">
   <div class="modal">
@@ -108,6 +136,19 @@
     <p class="sub">After submission, the account goes to manual moderation</p>
     <div class="field"><label>Roblox login</label><input type="text" id="listLogin"></div>
     <div class="field"><label>Roblox password</label><input type="password" id="listPassword"></div>
+    <div class="field">
+      <label>Rarity (your estimate — moderator confirms the final one)</label>
+      <select id="listRarity">
+        <option value="common">Common</option>
+        <option value="rare">Rare</option>
+        <option value="epic">Epic</option>
+        <option value="legendary">Legendary</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>Description (level, items, robux, anything relevant)</label>
+      <textarea id="listDescription" placeholder="e.g. level 150, has Korblox, ~2000 Robux worth of items"></textarea>
+    </div>
     <div class="fee-note">Listing fee <b>50 coins</b></div>
     <button class="modal-submit" id="listSubmit">Submit for moderation</button>
     <div class="modal-msg" id="listMsg"></div>
@@ -161,11 +202,13 @@
 
   const loginBtn = document.getElementById('loginBtn');
   const logoutBtn = document.getElementById('logoutBtn');
+  const adminBtn = document.getElementById('adminBtn');
   const balanceDisplay = document.getElementById('balanceDisplay');
   const linkBox = document.getElementById('linkBox');
   const plusBtn = document.getElementById('plusBtn');
 
   let currentUser = null;
+  let isAdmin = false;
 
   // ---------- Сессия ----------
   async function refreshSession() {
@@ -181,13 +224,19 @@
       loginBtn.style.display = 'inline-block';
       logoutBtn.style.display = 'none';
       linkBox.style.display = 'none';
+      adminBtn.style.display = 'none';
+      isAdmin = false;
       balanceDisplay.textContent = '— coins';
     }
   }
 
   async function refreshBalance() {
-    const { data, error } = await sb.from('profiles').select('balance').eq('id', currentUser.id).single();
-    if (!error && data) balanceDisplay.textContent = `${data.balance} coins`;
+    const { data, error } = await sb.from('profiles').select('balance, is_admin').eq('id', currentUser.id).single();
+    if (!error && data) {
+      balanceDisplay.textContent = `${data.balance} coins`;
+      isAdmin = data.is_admin;
+      adminBtn.style.display = isAdmin ? 'inline-block' : 'none';
+    }
   }
 
   logoutBtn.addEventListener('click', async () => {
@@ -296,6 +345,8 @@
   document.getElementById('listSubmit').addEventListener('click', async () => {
     const login = document.getElementById('listLogin').value.trim();
     const password = document.getElementById('listPassword').value;
+    const rarity = document.getElementById('listRarity').value;
+    const description = document.getElementById('listDescription').value.trim();
     const msg = document.getElementById('listMsg');
 
     if (!login || !password) {
@@ -304,7 +355,12 @@
       return;
     }
 
-    const { data, error } = await sb.rpc('list_account', { p_login: login, p_password: password });
+    const { data, error } = await sb.rpc('list_account', {
+      p_login: login,
+      p_password: password,
+      p_claimed_rarity: rarity,
+      p_description: description || null,
+    });
 
     if (error) {
       msg.style.color = '#e36b6b';
@@ -324,6 +380,91 @@
     const display = document.getElementById('linkCodeDisplay');
     if (error) { display.textContent = 'Error: ' + error.message; return; }
     display.textContent = data;
+  });
+
+  // ---------- Admin panel ----------
+  const adminQueueList = document.getElementById('adminQueueList');
+
+  async function loadAdminQueue() {
+    adminQueueList.textContent = 'Loading…';
+
+    // Обычный select через клиент — RLS-политика на accounts уже разрешает
+    // админу видеть ВСЕ статусы, не только active.
+    const { data: accounts, error } = await sb
+      .from('accounts')
+      .select('id, roblox_login, claimed_rarity, description, created_at, seller_id')
+      .eq('status', 'pending_moderation')
+      .order('created_at', { ascending: true });
+
+    if (error) {
+      adminQueueList.textContent = 'Error: ' + error.message;
+      return;
+    }
+    if (!accounts.length) {
+      adminQueueList.textContent = 'Queue is empty.';
+      return;
+    }
+
+    adminQueueList.innerHTML = '';
+    accounts.forEach(acc => {
+      const div = document.createElement('div');
+      div.className = 'queue-item';
+      div.innerHTML = `
+        <div class="qrow"><span class="label">Login:</span> ${acc.roblox_login}</div>
+        <div class="qrow"><span class="label">Claimed rarity:</span> ${acc.claimed_rarity || '—'}</div>
+        <div class="qrow"><span class="label">Description:</span> ${acc.description || '—'}</div>
+        <div class="qrow"><span class="label">Password:</span> <span class="revealed-pass" data-pass-for="${acc.id}">hidden</span></div>
+        <div class="qactions">
+          <button class="btn-reveal" data-reveal="${acc.id}">Reveal password</button>
+          <select data-rarity-select="${acc.id}">
+            <option value="common" ${acc.claimed_rarity === 'common' ? 'selected' : ''}>Common</option>
+            <option value="rare" ${acc.claimed_rarity === 'rare' ? 'selected' : ''}>Rare</option>
+            <option value="epic" ${acc.claimed_rarity === 'epic' ? 'selected' : ''}>Epic</option>
+            <option value="legendary" ${acc.claimed_rarity === 'legendary' ? 'selected' : ''}>Legendary</option>
+          </select>
+          <button class="btn-approve" data-approve="${acc.id}">Approve</button>
+          <button class="btn-reject" data-reject="${acc.id}">Reject (scam)</button>
+        </div>
+      `;
+      adminQueueList.appendChild(div);
+    });
+
+    // Reveal password
+    adminQueueList.querySelectorAll('[data-reveal]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.reveal;
+        const { data, error } = await sb.rpc('admin_decrypt_password', { p_account_id: Number(id) });
+        const span = adminQueueList.querySelector(`[data-pass-for="${id}"]`);
+        span.textContent = error ? 'Error: ' + error.message : data;
+      });
+    });
+
+    // Approve
+    adminQueueList.querySelectorAll('[data-approve]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.approve;
+        const select = adminQueueList.querySelector(`[data-rarity-select="${id}"]`);
+        const { error } = await sb.rpc('admin_approve_account', { p_account_id: Number(id), p_rarity: select.value });
+        if (error) { alert('Error: ' + error.message); return; }
+        await loadAdminQueue();
+      });
+    });
+
+    // Reject
+    adminQueueList.querySelectorAll('[data-reject]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.reject;
+        if (!confirm('Reject this account as scam? Listing fee will NOT be refunded.')) return;
+        const { error } = await sb.rpc('admin_reject_account', { p_account_id: Number(id) });
+        if (error) { alert('Error: ' + error.message); return; }
+        await loadAdminQueue();
+      });
+    });
+  }
+
+  adminBtn.addEventListener('click', () => {
+    openOverlay('adminOverlay');
+    loadAdminQueue();
   });
 
   refreshSession();
